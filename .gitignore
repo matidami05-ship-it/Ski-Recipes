@@ -1,0 +1,9 @@
+build/
+*.xcodeproj/
+Payload/
+*.ipa
+.DS_Store
+SkiRecipes/Info.plist
+SkiRecipes/SkiRecipes.entitlements
+SkiRecipesShare/Info.plist
+SkiRecipesShare/SkiRecipesShare.entitlements
