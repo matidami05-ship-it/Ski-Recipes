@@ -21,6 +21,10 @@ One-time setup (same as your other Ski apps):
 
 Signing reuses the encrypted certificate in `signing/` (the same one your other apps use), so no new certificate is created per build.
 
+## IPA (sideloading)
+
+Every push to `main` also builds an unsigned `SkiRecipes.ipa` and attaches it to the newest release on this repo's **Releases** page. Sideload it with Sideloadly or AltStore. They re-sign it with your Apple ID.
+
 ## Project
 
 SwiftUI + SwiftData, iOS 17+. The Xcode project is generated from `project.yml` with XcodeGen:

@@ -1,10 +1,12 @@
-name: Build check
+name: Build IPA
 
 on:
   push:
     branches: [main]
-  pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -20,10 +22,10 @@ jobs:
           brew install xcodegen
           xcodegen generate
 
-      - name: Build (unsigned, compile check)
+      - name: Build
         run: |
           xcodebuild -project SkiRecipes.xcodeproj -scheme SkiRecipes \
-            -configuration Debug -destination 'generic/platform=iOS' \
+            -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             build > build.log 2>&1 || {
@@ -31,4 +33,30 @@ jobs:
               tail -40 build.log
               exit 1
             }
-          echo "::notice::Ski Recipes compiled successfully."
+
+      - name: Package IPA (entitlements embedded for re-signing)
+        run: |
+          APP=build/Build/Products/Release-iphoneos/SkiRecipes.app
+          echo "Bundle contents:"; ls "$APP" "$APP/PlugIns" 2>&1 | head -40
+          if [ -d "$APP/PlugIns/SkiRecipesShare.appex" ]; then
+            codesign -f -s - --entitlements SkiRecipesShare/SkiRecipesShare.entitlements "$APP/PlugIns/SkiRecipesShare.appex"
+          else
+            echo "::error::Share extension was not embedded"; exit 1
+          fi
+          codesign -f -s - --entitlements SkiRecipes/SkiRecipes.entitlements "$APP"
+          mkdir -p Payload && cp -R "$APP" Payload/
+          zip -qry SkiRecipes.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkiRecipes-ipa
+          path: SkiRecipes.ipa
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Ski Recipes build ${{ github.run_number }}
+          files: SkiRecipes.ipa
+          make_latest: true
+          body: "Unsigned IPA built from commit ${{ github.sha }}. Sideload with Sideloadly or AltStore, or install the signed build from TestFlight."
