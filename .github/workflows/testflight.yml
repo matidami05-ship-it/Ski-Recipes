@@ -146,7 +146,7 @@ jobs:
           T="$RUNNER_TEMP/cert"; mkdir -p "$T"
           # The encryption password comes from your API key secret, so the
           # encrypted file in the repo is useless without it.
-          PASS=$(openssl pkey -in "$KEY_PATH" -outform DER 2>/dev/null | openssl dgst -sha256 | awk '{print $NF}')
+          PASS=$(/usr/bin/openssl pkey -in "$KEY_PATH" -outform DER 2>/dev/null | /usr/bin/openssl dgst -sha256 | awk '{print $NF}')
           KC="$RUNNER_TEMP/sign.keychain-db"; KC_PASS=$(uuidgen); P12_PASS=$(uuidgen)
           security create-keychain -p "$KC_PASS" "$KC"
           security set-keychain-settings -lut 21600 "$KC"
@@ -154,16 +154,26 @@ jobs:
           security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
 
           have=0
-          if [ -f signing/dev.p12.enc ] && openssl enc -d -aes-256-cbc -pbkdf2 -pass "pass:$PASS" \
-               -in signing/dev.p12.enc -out "$T/bundle.tgz" 2>/dev/null && tar -xzf "$T/bundle.tgz" -C "$T" 2>/dev/null; then
-            have=1
-            echo "Using the saved signing certificate."
+          if [ -f signing/dev.p12.enc ]; then
+            # Try every openssl on the runner (newer macOS images ship a different one).
+            for O in openssl /usr/bin/openssl /opt/homebrew/bin/openssl /opt/homebrew/opt/openssl@3/bin/openssl /opt/homebrew/opt/openssl@1.1/bin/openssl /usr/local/bin/openssl; do
+              command -v "$O" >/dev/null 2>&1 || [ -x "$O" ] || continue
+              echo "Trying $O: $("$O" version 2>&1)"
+              if "$O" enc -d -aes-256-cbc -pbkdf2 -pass "pass:$PASS" -in signing/dev.p12.enc -out "$T/bundle.tgz" 2>"$T/oe.log" && tar -xzf "$T/bundle.tgz" -C "$T" 2>/dev/null; then
+                have=1; echo "Using the saved signing certificate."; break
+              fi
+              head -c 300 "$T/oe.log"
+            done
           fi
 
+          if [ "$have" = 0 ] && [ -f signing/dev.p12.enc ]; then
+            echo "::error::signing/dev.p12.enc exists but couldn't be decrypted with this API key. Not creating a new certificate (to avoid hitting Apple's certificate limit). Use the same API key that saved it."
+            exit 1
+          fi
           if [ "$have" = 0 ]; then
             echo "Creating a signing certificate (one time)…"
             openssl genrsa -out "$T/key.pem" 2048 2>/dev/null
-            openssl req -new -key "$T/key.pem" -subj "/CN=Ski Recipes CI/O=Ski Recipes" -out "$T/req.csr"
+            openssl req -new -key "$T/key.pem" -subj "/CN=Ski CI/O=Ski" -out "$T/req.csr"
             cat > "$T/create.rb" <<'RUBY'
           require "openssl"; require "base64"; require "json"; require "net/http"
           def b64(s) Base64.urlsafe_encode64(s, padding: false) end
@@ -190,7 +200,7 @@ jobs:
             ruby "$T/create.rb" "$T/req.csr" "$T/cert.cer"
             tar -czf "$T/bundle.tgz" -C "$T" key.pem cert.cer
             mkdir -p signing
-            openssl enc -aes-256-cbc -pbkdf2 -salt -pass "pass:$PASS" -in "$T/bundle.tgz" -out signing/dev.p12.enc
+            /usr/bin/openssl enc -aes-256-cbc -pbkdf2 -salt -pass "pass:$PASS" -in "$T/bundle.tgz" -out signing/dev.p12.enc
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add signing/dev.p12.enc
