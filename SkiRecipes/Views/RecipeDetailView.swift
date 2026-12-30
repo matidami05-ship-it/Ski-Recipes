@@ -4,6 +4,8 @@ import SwiftData
 
 struct RecipeDetailView: View {
     @Bindable var recipe: Recipe
+    /// Called before the recipe is deleted, so a side-by-side layout can close it.
+    var onDeleted: (() -> Void)? = nil
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -327,6 +329,7 @@ struct RecipeDetailView: View {
 
     private func deleteRecipe() {
         let target = recipe
+        onDeleted?()
         dismiss()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
             context.delete(target)

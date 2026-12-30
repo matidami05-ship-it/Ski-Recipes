@@ -13,6 +13,7 @@ struct CookModeView: View {
     private let steps: [String]
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var widthClass
     @State private var index = 0
     @State private var showIngredients = false
     @StateObject private var timer = CookTimer()
@@ -29,6 +30,79 @@ struct CookModeView: View {
 
     var body: some View {
         NavigationStack {
+            HStack(spacing: 0) {
+                stepsColumn
+                    .frame(maxWidth: .infinity)
+                if widthClass == .regular {
+                    // iPhone Duo inner display: ingredients stay open on the other side of the fold.
+                    Divider().ignoresSafeArea()
+                    ingredientsPanel
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: { Image(systemName: "xmark") }
+                }
+                if widthClass != .regular {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { showIngredients = true } label: { Label("Ingredients", systemImage: "list.bullet") }
+                    }
+                }
+            }
+            .sheet(isPresented: $showIngredients) {
+                NavigationStack {
+                    ingredientsList
+                        .navigationTitle("Ingredients · \(servings) servings")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) { Button("Done") { showIngredients = false } }
+                        }
+                }
+                .presentationDetents([.medium, .large])
+            }
+            .alert("Timer done", isPresented: $timer.finished) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("\(timer.label) is ready.")
+            }
+            .onChange(of: widthClass) { _, new in
+                if new == .regular { showIngredients = false }
+            }
+        }
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
+            timer.cancel()
+        }
+    }
+
+    private var ingredientsPanel: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("INGREDIENTS · \(servings) SERVINGS")
+                .font(.subheadline.weight(.bold))
+                .tracking(1)
+                .foregroundStyle(Color.accentColor)
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+            ingredientsList
+        }
+    }
+
+    private var ingredientsList: some View {
+        List(Array(ingredients.enumerated()), id: \.offset) { _, line in
+            if RecipeText.isHeader(line) {
+                Text(line).font(.headline)
+            } else {
+                Text(line).font(.title3)
+            }
+        }
+        .listStyle(.plain)
+    }
+
+    private var stepsColumn: some View {
             VStack(spacing: 0) {
                 ProgressView(value: Double(index + 1), total: Double(max(steps.count, 1)))
                     .tint(Color.accentColor)
@@ -95,44 +169,6 @@ struct CookModeView: View {
                 .font(.headline)
                 .padding()
             }
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Image(systemName: "xmark") }
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button { showIngredients = true } label: { Label("Ingredients", systemImage: "list.bullet") }
-                }
-            }
-            .sheet(isPresented: $showIngredients) {
-                NavigationStack {
-                    List(Array(ingredients.enumerated()), id: \.offset) { _, line in
-                        if RecipeText.isHeader(line) {
-                            Text(line).font(.headline)
-                        } else {
-                            Text(line).font(.title3)
-                        }
-                    }
-                    .navigationTitle("Ingredients · \(servings) servings")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) { Button("Done") { showIngredients = false } }
-                    }
-                }
-                .presentationDetents([.medium, .large])
-            }
-            .alert("Timer done", isPresented: $timer.finished) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("\(timer.label) is ready.")
-            }
-        }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear {
-            UIApplication.shared.isIdleTimerDisabled = false
-            timer.cancel()
-        }
     }
 
     private var timerBar: some View {

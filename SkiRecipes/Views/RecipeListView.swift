@@ -49,36 +49,88 @@ struct RecipeListView: View {
         return list
     }
 
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @State private var selected: Recipe?
+
+    private var isWide: Bool { widthClass == .regular }
+
     var body: some View {
-        NavigationStack(path: $path) {
-            Group {
-                if recipes.isEmpty {
-                    emptyState
-                } else {
-                    library
+        Group {
+            if isWide {
+                // iPhone Duo inner display: recipes on one side of the fold, the open recipe on the other.
+                GeometryReader { geo in
+                    NavigationSplitView(columnVisibility: .constant(.all)) {
+                        browser
+                            .navigationSplitViewColumnWidth(geo.size.width / 2)
+                    } detail: {
+                        NavigationStack {
+                            if let selected {
+                                RecipeDetailView(recipe: selected) { self.selected = nil }
+                                    .id(selected.id)
+                            } else {
+                                ContentUnavailableView("Pick a recipe", systemImage: "fork.knife",
+                                                       description: Text("Choose a recipe on the left to see it here."))
+                            }
+                        }
+                    }
+                    .navigationSplitViewStyle(.balanced)
                 }
-            }
-            .navigationTitle("Recipes")
-            .navigationDestination(for: Recipe.self) { RecipeDetailView(recipe: $0) }
-            .searchable(text: $search, prompt: "Recipes, ingredients, tags")
-            .toolbar { toolbar }
-            .sheet(isPresented: $showImport) {
-                ImportView { recipe in path.append(recipe) }
-            }
-            .sheet(item: $newDraft) { item in
-                NavigationStack {
-                    RecipeEditView(draft: item.draft, recipe: nil)
+            } else {
+                NavigationStack(path: $path) {
+                    browser
+                        .navigationDestination(for: Recipe.self) { recipe in
+                            RecipeDetailView(recipe: recipe)
+                        }
                 }
-            }
-            .confirmationDialog("Delete this recipe?", isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }), titleVisibility: .visible) {
-                Button("Delete", role: .destructive) {
-                    if let toDelete { context.delete(toDelete); try? context.save() }
-                    toDelete = nil
-                }
-            } message: {
-                Text(toDelete?.displayTitle ?? "")
             }
         }
+        // Keep the open recipe when the phone is folded or unfolded.
+        .onChange(of: isWide) { _, wide in
+            if wide {
+                if let last = path.last { selected = last }
+                path = []
+            } else if let selected {
+                path = [selected]
+            }
+        }
+        .sheet(isPresented: $showImport) {
+            ImportView { recipe in open(recipe) }
+        }
+        .sheet(item: $newDraft) { item in
+            NavigationStack {
+                RecipeEditView(draft: item.draft, recipe: nil)
+            }
+        }
+        .confirmationDialog("Delete this recipe?", isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }), titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                if let toDelete {
+                    if selected?.id == toDelete.id { selected = nil }
+                    path.removeAll { $0.id == toDelete.id }
+                    context.delete(toDelete)
+                    try? context.save()
+                }
+                toDelete = nil
+            }
+        } message: {
+            Text(toDelete?.displayTitle ?? "")
+        }
+    }
+
+    private func open(_ recipe: Recipe) {
+        if isWide { selected = recipe } else { path.append(recipe) }
+    }
+
+    private var browser: some View {
+        Group {
+            if recipes.isEmpty {
+                emptyState
+            } else {
+                library
+            }
+        }
+        .navigationTitle("Recipes")
+        .searchable(text: $search, prompt: "Recipes, ingredients, tags")
+        .toolbar { toolbar }
     }
 
     private var library: some View {
@@ -95,10 +147,17 @@ struct RecipeListView: View {
                 }
                 .padding(.top, 40)
             }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 18) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 260), spacing: 14)], spacing: 18) {
                 ForEach(filtered) { recipe in
-                    NavigationLink(value: recipe) {
+                    Button {
+                        open(recipe)
+                    } label: {
                         RecipeCard(recipe: recipe)
+                            .padding(4)
+                            .background(
+                                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                    .stroke(Color.accentColor, lineWidth: isWide && selected?.id == recipe.id ? 3 : 0)
+                            )
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
@@ -157,7 +216,7 @@ struct RecipeListView: View {
                 if !recipes.isEmpty {
                     Divider()
                     Button {
-                        if let pick = (filtered.isEmpty ? recipes : filtered).randomElement() { path.append(pick) }
+                        if let pick = (filtered.isEmpty ? recipes : filtered).randomElement() { open(pick) }
                     } label: {
                         Label("What Should I Cook?", systemImage: "dice")
                     }

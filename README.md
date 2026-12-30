@@ -8,6 +8,7 @@ An iPhone app for saving and cooking your recipes.
 - **Library**: photo grid, search across titles, ingredients and tags, filter by Favorites or category, sort by newest, name, quickest, top rated or most cooked, plus "What Should I Cook?" for a random pick
 - **Recipe page**: change the servings and every ingredient amount scales (fractions included: 1½ cups → 3 cups), tick off ingredients as you go, star rating, favorites, notes, link back to the original page
 - **Cook Mode**: one big step at a time, screen stays awake, ingredients one tap away, and a timer button when a step mentions a time ("bake 25 minutes") that alerts you even with the phone locked
+- **iPhone Duo**: fills both screens; on the inner display your recipes sit on one side of the fold and the open recipe on the other, and Cook Mode keeps the ingredients open beside the steps. Rotates to landscape too
 - Share a recipe as text, copy the ingredient list (to paste into a grocery list), and track how many times you've made each one
 
 ## Install (TestFlight)
